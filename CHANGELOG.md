@@ -1,7 +1,1038 @@
+## v0.29.0 — 2026-12-02
+
+Retirement release. Video Autopilot (VA) was retired on 2026-11-19; use
+[Editkin](https://github.com/Hao0321/Editkin/releases/latest) to edit videos.
+（VA 已在 2026-11-19 退休，剪片請改用 Editkin。）
+
+- `codex-skill/video-autopilot/SKILL.md` is now a retirement notice. Its description says only that the skill is
+  retired and that Editkin replaces it, so AI skill pickers no longer choose it for editing requests. It explains how
+  to install Editkin, connect an AI to it, open old projects and remove this skill.
+- Removed every runnable part and everything that taught the old workflow: all Python (`src/`, the skill's workflow
+  modules, `install_or_upgrade.py`, the sync and release tools, examples), the MCP server, the workflow contracts,
+  `knowledge/`, `templates/`, `docs/`, the setup and troubleshooting guides, and the manifests and receipts that
+  described them.
+- README.md and README.en.md now open with a bilingual retirement notice and the removal steps.
+- The global privacy gate now scans every file in the repository, and a new `scripts/retired_kit_gate.py` keeps the
+  tree a retirement shell (no runnable files, no editing trigger words in the skill, the same private-shape and
+  identity checks the old sync sanitizer applied, run on every file).
+- **Old installs retire through their own updater.** The release keeps the update format of earlier releases (zip
+  with `release-index.json`, `.sha256`, `release-channel.json`), and `release-manifest.json` keeps the fields the old
+  updater reads. An install of v0.28.1 or earlier that runs
+  `python install_or_upgrade.py --install-root . --apply --install-skill` replaces its managed files with the
+  retirement files: every Video Autopilot program file it installed is removed (copies stay in
+  `.video-autopilot/backups/<transaction>/files`), the Codex skill it manages becomes the retirement `SKILL.md`, and
+  protected user data (`videos/`, `profiles/`, `config.py`, ...) and workspace files are not touched. A scheduled
+  update (`release_manager.py auto`) of an install the updater manages retires it the same way by itself (the
+  migration into 0.29.x is automatic), but the old auto command never syncs the Codex skill, so that skill folder
+  must be deleted by hand; a folder the updater does not manage yet still needs one explicit run. There is no
+  `auto_update` policy any more, and the updater itself is removed by the update. The
+  release no longer attaches `install_or_upgrade.py`, so new installs are not possible.
+- New repository tools (not in the zip): `scripts/build_retired_release.py` builds the release in that format
+  (standard library only, reproducible), and `scripts/retirement_upgrade_test.py` installs the real v0.28.1 release
+  zip with its own installer in a temporary home folder, updates it to this release with its own updater, and
+  checks the result. CI runs it on every platform.
+- Older tags and releases (v0.28.1 and earlier) are kept for anyone who needs them; they are unmaintained.
+
+## v0.28.1 — 2026-11-12
+
+Public-tree cleanup. No new workflow feature. What a run binds is unchanged (`SKILL.md`, revision 6
+`workflow_contract.json`, `workflow_longform_contract.json` and every workflow executable source), so runs in
+progress continue.
+
+### Neutral module names
+
+- Two modules have neutral names now: the high-information editing planner is `src/high_information_editing.py` and
+  the effect evidence source map is `src/effect_source_map.py`. Imports, health checks, the generated manifests and
+  the sync catalog use the new names; code that imported the old module names must import the new ones, including
+  the helpers `asset_workshop.py` re-exports (now `effect_asset_backlog`, `load_effect_source_map` and
+  `validate_effect_source_map`).
+- The asset workshop plan's source-map section is now keyed `effect_source_map`.
+- `src/effect_source_map.py` finds the project root with `project_paths.discover_project_root()` and falls back to
+  the kit root (it used to always use two levels above the repository).
+
+### Neutral folder defaults (migration)
+
+- The publish hub's default folders are `videos/_INBOX/vertical` (Shorts), `videos/_INBOX/landscape-longform`
+  (long-form) and `videos/_ready-shorts` (the older ready-to-publish folder), and the hub only looks there. The
+  separate legacy root `videos/_READY_TO_PUBLISH` is not affected. If you kept the previous defaults (`SHORTS_ROOT`,
+  `LONGFORM_ROOT` and `LEGACY_READY` in `publish_hub_context.py`), move those folders to the new names, and:
+  - publish or finish what is in review first if you can: review evidence is bound to the file's path, so certified
+    items that are not yet published go back to review after the move and need a new review, and review bundles
+    made before the move must be recreated;
+  - packages published before the move keep their recorded source path, so `publish_hub.py audit` and the workspace
+    migration keep reporting them as pointing at a non-canonical source; that is expected for those packages.
+- An automatic update stops before v0.28.1 (the hop is outside the automatic-migration window); read this section
+  before upgrading by hand. From v0.28.1 on, a confirmation result also carries the migration notes, and later patch
+  releases update automatically again. The quality-95 and storage-lifecycle references and the release self-test
+  fixture use the new names.
+
+### Public sync and release hygiene
+
+- `sync-receipt.json` schema v4 records public output hashes only; `release_manager.py build` validates v4.
+- `scripts/public_sync_catalog.json` carries only public names. Reviewed pins (including the long-form ports),
+  maintainer-only text patterns and maintainer-only terms are read from the maintainer's private control file (schema
+  v3) at sync time. An output that matches a private pattern or term is removed and the sync stops; if a sync stops
+  for any other reason, outputs it already wrote are checked and removed the same way. The kit's own files (docs,
+  scripts, manifests) are checked against the same patterns, and a match stops the sync.
+- Privacy patterns are structural: drive-rooted paths use the repository gate's own rule, the b-roll renderer checks
+  for a creator keyword map by shape and rewrites exactly its three report labels (a canonical change to them stops
+  the sync).
+- Shipped references leave out pointers to things the public kit does not have (new
+  `scripts/public_reference_filter.py`). A pointer is a same-folder link to an unshipped sibling reference, a relative
+  link or link definition to a private file, a TypeScript source path or an unshipped module, or an inline-code span
+  naming an unshipped `references/` file, a private document, a private module (as `module.attribute`, through its
+  package, or in an import or `-m` run), a Python module the kit does not ship or a TypeScript source path;
+  plain-text mentions are not pointers. A text block holding a pointer outside its list items or table rows goes
+  whole; otherwise only the offending item (or nested item, with its continuation paragraphs), row or definition
+  goes, and ordered lists are renumbered. A heading whose own line holds a pointer goes with its section, an intro (a
+  sentence or last list item ending in a colon) goes when what it introduced went, a heading whose section emptied
+  goes too, and so do table-of-contents links to the sections that went. In fenced code, only the commands that run
+  such a module go (with their own comment); a block left with only comments or directory changes, a continued
+  command, a here-document, a Python block that calls a private module, or a block that imports a private module
+  (also through `python -c` or a here-document) goes whole. A recognised pointer the filter leaves in place stops
+  the sync. Several references are shorter for this, and some sentences are reworded so a public rule stays while
+  its pointer goes; those rewordings must match the canonical text, or the sync stops.
+- A synced module that imports a module the private control file lists as not shipped (import statements, package
+  imports and `import_module` calls) now stops the sync; one existing optional code path is listed as known.
+- Tests: `scripts/test_public_sync_rules.py` covers the pointer filter, the reworded references and their required
+  matches, the folder defaults, the structural privacy patterns, the b-roll labels, the private-term replacement and
+  output cleanup, the kit-file check and the import guard; the receipt schema and the private control file are
+  covered by `scripts/public_sync_selftest.py` and the inventory self-test.
+
+### Maintainer self-test
+
+- The `project_kernel` sync self-test is split in two functions (copy behaviour, canonical-Skill guard).
+
+### Release metadata
+
+- `release-manifest.json`: version 0.28.1 (suite components too), the new filter script as a required path, an
+  upgrade window that asks for an explicit upgrade into v0.28.1 and keeps later patches automatic, and only
+  structural deny patterns (maintainer-specific patterns are checked at sync time). `src/release_install.py` adds the
+  migration notes to a confirmation result.
+
+## v0.28.0 — 2026-11-12
+
+Maintenance and cleanup release. No new feature. v0.27.0 was merged without a separate tag or release; v0.28.0
+supersedes it and includes everything listed under v0.27.0 below.
+
+Revision 6 `workflow_contract.json`, `workflow_longform_contract.json` and every workflow executable source are
+byte-identical to v0.27.0. The bundled Skill changed in two files (`SKILL.md` and the shot-selection reference, see
+below). A run binds the hash of the installed `SKILL.md`, so finish runs started on v0.26.x or v0.27.x before
+re-syncing the installed Skill (`install_or_upgrade.py --apply --install-skill` or
+`python src/release_manager.py install-skill`), or start new runs afterwards.
+
+### Shot-selection reference trimmed to general rules
+
+- `codex-skill/video-autopilot/references/shot-selection-language.md` is now a short, fixed set of general
+  shot-selection rules, and `SKILL.md` points to them ("the evidence-gated rules").
+- The public sync always publishes that fixed text for this reference and stops if anything else would be
+  published. Covered by `scripts/test_public_sync_rules.py`.
+
+### A copy can no longer overwrite the canonical Skill
+
+- `project_kernel.py`: for a Skill whose manifest entry declares `source_authority` (`codex-canonical`),
+  `sync apply` refuses before comparing or writing anything when the resolved canonical folder is not the
+  destination (`status: REFUSED`, also with `--accept-source-conflicts`); a canonical Skill found inside the
+  workspace is rejected (`Canonical Skill must live outside the workspace`); syncing a canonical Skill onto itself
+  only records hashes. New `sync record` action re-records the managed hashes of canonical Skills from the
+  canonical tree and refuses workspace-authored Skills. A refused apply or record reports `status: REFUSED` and
+  exits 1; a configuration error (for example a canonical Skill inside the workspace) prints
+  `SYNC REFUSED <reason>` and exits 2.
+- `skill_sync.py`: `sync()` takes `protected=` (default `~/.codex/skills/video-autopilot`) and returns `REFUSED`
+  with zero copies when that folder is the destination and the source is another tree.
+- Both behaviours have self-test coverage (`project_kernel.py selftest`, `skill_sync.py selftest`). The stock public
+  `AUTOPILOT_MANIFEST.json` declares no canonical Skill, so with it `sync apply` behaves as before and
+  `sync record` refuses its workspace-authored Skill (REFUSED, exit 1).
+
+### Manifest Skill-relative paths
+
+- `project_paths.py`: new `manifest_skill_root()` and `resolve_manifest_path()`. A manifest value
+  `@<skill-id>/<relative path>` resolves inside that Skill's folder: for a Skill with `source_authority`, its
+  canonical folder (from the `source_authority` environment variable, else `~/.codex/skills/<destination>`); for a
+  workspace-authored Skill, its workspace `source` folder. Any other value stays workspace-relative; an undeclared
+  Skill id raises `ValueError`.
+- `project_kernel.py` uses it for `required_paths` (doctor), the knowledge line budgets and the source audit;
+  `project_source_metrics.source_audit()` takes an optional `resolve` callable and labels findings with the
+  manifest spelling. The public `AUTOPILOT_MANIFEST.json` has no `@` paths, so public behaviour is unchanged.
+
+### Project-root discovery
+
+- `asset_license_governance.py` finds the project root with `project_paths.discover_project_root()`, falling
+  back to the kit root.
+- `audit.config.json`: the `src/project_paths.py` fan-in exception limit is raised from 30 to 40 (expires
+  2026-12-31); the public tree stays well under both.
+
+### Documentation
+
+- `knowledge/ops-automation.md` now describes running `src/channel_tracker.py` on demand instead of a daily
+  scheduled AI task. The safety rules for acting on due items are unchanged. `knowledge/README.md` updated to
+  match.
+- Fixed stale paths: the tracker state is `data/channel_state.json` (what `channel_tracker.py` reads; `data/` is
+  git-ignored), not the repository root (`knowledge/ops-automation.md`, `examples/README.md` and the hint
+  `src/interview_autopilot.py` prints when the state file is missing); delivery QA is `final_delivery_qa()` in
+  `src/media_delivery_qa.py`, not `delivery_qa.py`; the plan and script gates are under `src/longform_maker/`.
+- Number-splitting examples in a `src/longform_maker/caption_grouping.py` comment use neutral figures.
+- `src/publish_hub_context.py` reads the same `data/channel_state.json` as the tracker (it read
+  `src/channel_state.json`, a file nothing writes).
+
+### Public sync
+
+- Reference pages: during sync, a paragraph that links a sibling reference the public Skill does not ship is
+  left out (`drop_unshipped_reference_paragraphs`), so no public reference carries a Markdown link to a
+  sibling it does not ship (same-folder links); such a link was previously caught only by the link check.
+- Cleanup config: a dated change note in an architecture exception reason describes the maintained source, not
+  this tree, and is left out of the public `audit.config.json`; any other date left in such a reason stops the
+  sync.
+- `scripts/public_sync_transforms.py`: the public kit-root fallback above, the caption example figures, the
+  `publish_hub_context.py` state path, neutral environment variable names in two self-tests, the
+  `project_kernel.py` CLI description (the rule now targets `project_kernel_commands.py`, where the text lives),
+  maintainer change dates left out of the comments of `project_kernel.py`, `project_kernel_commands.py`,
+  `project_paths.py` and `skill_sync.py` (the sync stops if one survives there), and a `skill_sync.py selftest`
+  floor with margin for the public Skill (the previous floor only fit the maintained Skill, so the self-test
+  failed before reaching any guard check).
+- New regression test `scripts/test_public_sync_rules.py`: the reference filter (and every shipped reference),
+  the sync call site, the date guards and each public rewrite rule added in this release.
+- `scripts/public_sync_catalog.json` (inventory counts and one reviewed pin) and `sync-receipt.json` updated; the
+  public `src/system_health.py` is unchanged.
+
+### Not in this release
+
+- The work on VA's first-draft editing quality is still in progress and is not part of this release.
+
+### Release metadata
+
+- `release-manifest.json`: version 0.28.0; compatible window, migration ids and suite component versions move to
+  v0.28. v0.27.0 has no separate tag or release; v0.28.0 supersedes it.
+
+## v0.27.0 — 2026-11-05
+
+Documentation and install guidance only. No code, workflow contract or Skill file changed.
+
+### Editkin 0.16.0 is the Editkin to install
+
+- README, SETUP, TROUBLESHOOTING, `docs/ARCHITECTURE.md` and `docs/OPEN_SOURCE_SUITE.md` now point to
+  [Editkin 0.16.0](https://github.com/Hao0321/Editkin/releases/tag/v0.16.0) instead of the 0.15.0 public preview:
+  Windows x64, `Editkin_0.16.0_windows_x64-setup.exe` (about 1.5 GB), not code-signed, no automatic updates. It is
+  the release marked "Latest". SETUP lists its SHA-256, which is also on the release page and in `SHA256SUMS.txt`.
+- The licence is stated plainly: Editkin 0.16.0 is free, closed-source freeware. Its EULA (`EULA.txt`, attached to
+  the release and in the install folder) allows personal and commercial use, perpetually. The GPL-3.0 source in
+  the Editkin repository is frozen at 0.15.0-preview.20261029 and does not contain the 0.16.0 changes, so the
+  "build Editkin from source with `npm run mcp`" route is no longer described as current. This kit stays MIT and
+  still never bundles, vendors or updates Editkin.
+- After upgrading from 0.15.0, connect the AI once more from Editkin's **Connect AI assistant** (連接 AI 助手) so
+  the new MCP settings are written.
+
+### Token-lean MCP profile
+
+- Documented `EDITKIN_MCP_PROFILE` (SETUP 0-3, TROUBLESHOOTING, ARCHITECTURE). Editkin's one-click **Connect AI
+  assistant** writes `EDITKIN_MCP_PROFILE=va`. A hand-written Codex (`[mcp_servers.editkin.env]`) or Claude Code
+  (`"env"`) `editkin` entry should add `EDITKIN_MCP_PROFILE = "va"`.
+- Without it Editkin uses `compat`: about 54k tokens of tool definitions per turn, against about 4k with `va`
+  (approximate, from Editkin's own profile byte budgets). `va` lists the auto-edit tools with argument names only;
+  `describe_tool_input_schema` returns any tool's full schema, and a tool that is not listed still answers a call
+  by its exact name. An unknown profile name is a configuration error, not a silent fallback.
+
+### Editkin 0.16.0 tools worth knowing
+
+- `make_video` / `revise_video` (experimental, opt-in, listed in the `full` profile): one `make_video` call turns
+  workspace media and one sentence into a draft built only from certified items and returns one contact sheet and
+  a short summary (about 2 KB or less). `revise_video` applies up to three structured changes to the draft; `seal`
+  commits it and `render_project` renders it. This lane does not produce the v4 receipts `workflow_contract.py`
+  verifies: VA's default lane is still the Editkin v4 workflow (contract revision 6).
+- The aesthetic floor: render, draft `seal` and delivery approval can return `BLOCK_AESTHETIC` after mechanical
+  frame checks on the rendered file (for example text cut off or inside the 9:16 UI bands, contrast measured on
+  real pixels, text size). The VA render step does not accept `BLOCK_AESTHETIC`, so such a run does not move on to
+  visual review or outcome. Passing the floor is not READY: READY also needs a visual-review rubric receipt bound
+  to the file's SHA-256, which is a declared review, not proof of taste. TROUBLESHOOTING has a new
+  `BLOCK_AESTHETIC` section.
+
+### Release metadata
+
+- `release-manifest.json`: version 0.27.0; the compatible window, migration ids and suite component versions move
+  to v0.27. Revision 6 `workflow_contract.json`, `workflow_longform_contract.json`, `sync-receipt.json` and the
+  synced Skill are unchanged, so v0.26.0 runs in progress are not affected.
+
+## v0.26.0 — 2026-11-05
+
+### Long-form flow: one video, one Editkin project, one render
+
+- Added `python src/workflow_contract.py create-longform --session <session.json>`. It takes the same
+  flags as `create` plus `--session`, and builds the long-form session DAG from
+  `workflow_longform_contract.json` (revision 1, built on revision 6): contract → session → per-material
+  evidence → route and plugin discovery → one `edit-plan/v4` per chapter (`plan:<chapterId>`) → a local,
+  deterministic plan-set seal (`plan`) → `audit_longform_plan_set` → `apply_longform_plan_set`
+  (atomic, `reconcile_only`) → the single `render_project` → visual review → outcome. There is no
+  per-chapter render.
+- The session JSON (`hao.video-autopilot.longform-session/v1`) is exactly `{schema, chapters}`: 1–16
+  chapters, each `{chapterId, range: {startFrame, endFrame}, clipIds}` with a slug ID, ordered and
+  non-overlapping integer `[startFrame, endFrame)` ranges and bound clip IDs (a clip may appear in several
+  chapters). A session binds at most 96 materials and 32 per chapter. Invalid sessions fail with
+  `LONGFORM_SESSION_*` before a run directory is created.
+- The first contract must advertise `contract.longformPlanSet` exactly as the session contract declares it,
+  or the run stops with `LONGFORM_CAPABILITY_MISSING` / `LONGFORM_CAPABILITY_MISMATCH` before any material
+  is prepared. The session request is `{projectPath, clipLimit: 100}` and the returned workflow must list
+  the set audit and apply tools.
+- Each chapter plan is checked like a single plan (v4 schema, Skill hash, plugin candidates, router hash,
+  canonical plan hash) and additionally: `route.format` is `longform`, `materialEvidence.receipts` is
+  exactly that chapter's semantic receipts, and every beat, graphic, transition, audio accent and colour
+  exception frame stays inside the chapter range (`LONGFORM_CHAPTER_*`). Original Motion evidence, owner
+  revisions and `relink_asset_source` are refused (`LONGFORM_V1_*`).
+- The plan set `{schema, baseProject{id, revision, contentSha256}, chapters[{chapterId, range, planPath,
+  planSha256}]}` is recomputed from the chapter receipts and the unchanged base project, hashed with the
+  same canonical algorithm as plans, and rejected when a chapter file or the base project changed.
+- The set audit receipt (`hao.video-autopilot.longform-audit-receipt/v1`) must bind the sealed set, the
+  base project identity, the live invocation and every chapter's plan hash, material evidence hash and
+  range; a committed set apply must start at the sealed base revision, advance exactly one revision, bind
+  the accepted audit and carry a consistent `longformSet` block. An interrupted apply needs reconcile.
+- Revision 6 (`workflow_contract.json`) is byte-identical, so the hash Editkin seals into each plan does
+  not move; `create` runs and the Shorts flow are unchanged.
+- `python src/workflow_contract.py selftest` now also runs a synthetic two-chapter session end to end.
+  New regression tests: `scripts/test_workflow_longform_session.py`.
+- `codex-skill/video-autopilot/references/editkin-workflow-execution.md` now names where the session
+  contract lives, the `create-longform` command and the offline selftest; `docs/ARCHITECTURE.md`
+  describes the long-form run.
+
+### Packaging
+
+- New public adapters `src/workflow_longform.py`, `src/workflow_longform_runtime.py`,
+  `src/workflow_chapter_contract.py` and `src/workflow_longform_contract.json`, with repository Skill
+  forwarders, standalone Skill materialization, the Kit source-bridge allow-list, the bound
+  `WORKFLOW_EXECUTABLE_SOURCES` closure and the `AUTOPILOT_MANIFEST.json` Skill include list.
+- The public sync records the canonical long-form analogues the ports were reviewed against; a changed
+  analogue blocks the next sync until the port is reviewed again.
+- The plan-artifact and plugin-reference helpers moved to `workflow_primitives.py`, and the sealed
+  contract facts are computed by `workflow_state.contract_facts`, so the workflow import graph stays
+  acyclic.
+
+### Migration notes
+
+- **Editkin:** long-form runs need an Editkin build whose `get_autopilot_contract` advertises
+  `contract.longformPlanSet` with `audit_longform_plan_set` and `apply_longform_plan_set`.
+- **Skill:** re-sync the installed Skill after upgrading (`install_or_upgrade.py --apply --install-skill`
+  or `python src/release_manager.py install-skill`). A Skill without `workflow_longform_contract.json`
+  makes `create-longform` stop with `LONGFORM_CONTRACT_MISSING`.
+- **Runs in progress:** runs created before the upgrade stay bound to the previous workflow sources and
+  stop with "Workflow executable source changed" afterwards. Finish them before upgrading or start a new
+  run.
+- Offline tests and CI still use synthetic, unsigned fixtures; they are not real Editkin audits, applies,
+  renders or art reviews.
+
+## v0.25.0 — 2026-10-22
+
+### One architecture: VA plans and checks, Editkin renders
+
+- The public kit now has one division of labour. VA (this kit) owns material
+  evidence, the `hao.video-autopilot.edit-plan/v4` document, audit, atomic-apply
+  and render receipts, review and outcome learning, plus the script, Shorts
+  structure/caption, pacing, voice-over coverage and delivery QA gates.
+  [Editkin](https://github.com/Hao0321/Editkin) (a separate GPL-3.0 desktop
+  editor, not bundled) performs all rendering — motion graphics, templates,
+  looks/filters, tracking, roto and subject matte — and saves a project the
+  creator can keep editing. Editkin ships as a Windows
+  public preview (https://github.com/Hao0321/Editkin/releases/tag/v0.15.0-preview.20261022).
+- `src/workflow_contract.py` with `workflow_contract.json` (Editkin v4) remains
+  the only execution contract.
+- Added `docs/ARCHITECTURE.md`, a one-page VA ↔ Editkin overview. README, SETUP,
+  TROUBLESHOOTING, the knowledge index and the suite map now describe only the
+  current architecture; announcements and module tables for retired machinery
+  were removed.
+- Setup now starts with installing Editkin: README, SETUP, TROUBLESHOOTING and the architecture page guide new users to install the Editkin public preview (Windows, https://github.com/Hao0321/Editkin/releases/tag/v0.15.0-preview.20261022), connect their AI, then install this kit.
+
+### Rhythm scenes and editorial motion
+
+- Added `src/rhythm_templates.py`, a frame-exact rhythm-scene planner and
+  checker (standard library only). `plan` turns a story JSON plus Editkin's
+  current Motion Library catalog into a scene plan; `check` re-verifies a plan
+  against the catalog. It selects only implemented, certified items, covers
+  every frame without gaps or overlaps, enforces reading time and a 2–5 s scene
+  budget (8–12 scenes for a 30 s video unless an explicit `sceneCountOverride`
+  is given; documented proof/presenter holds are the only longer exception),
+  and binds the catalog digest so a changed catalog or engine requires
+  re-planning. It never renders or mutates an Editkin project. Reference:
+  `codex-skill/video-autopilot/references/rhythm-scene-templates.md`.
+- Added `codex-skill/video-autopilot/references/editorial-hybrid-motion.md`:
+  planning guidance for editorial 2D/3D poster-style motion — per-scene jobs,
+  palette/typography hierarchy, tracking and occlusion tiers, and the actual
+  Editkin operating path. It is planning data only, not a registered module or
+  an art certification.
+- The public native graphic direction accepts the `kinetic` cadence (Editkin's
+  authoring default), so vertical Shorts sent from Editkin are no longer rejected.
+- The context router now routes 2D/3D hybrid and motion-poster requests to that
+  reference.
+- Documented the Editkin Motion Library boundary: 160 original effects (80 text
+  animations, 40 transitions, 40 backgrounds) reached only through the Editkin
+  modules `graphic.text_motion`, `transition.motion_pair` and
+  `background.motion_loop`. They need an Editkin build that includes the Motion
+  Library; the Editkin public preview includes it
+  (https://github.com/Hao0321/Editkin/releases/tag/v0.15.0-preview.20261022). A missing module records
+  `NEW_MOTION_RUNTIME_REQUIRED` instead of silently falling back.
+
+### Security
+
+- Privacy: replaced the remaining real-world example fixtures and references in
+  shipped code with synthetic ones that keep every gate test's meaning. Two new
+  global privacy rules block dated creator quotes and street addresses.
+
+- Review server: an authorised review save is re-checked at commit time. A
+  session that expires or is revoked while the request body is being read can
+  no longer write `review.json`.
+
+### Retired
+
+Editkin replaces all of the following. They no longer ship with the public kit:
+
+- The pure-FFmpeg vlog/Shorts renderer `src/silent_vlog_maker/`.
+- The render half of `src/longform_maker/`: `fx_lib`, `screen_clean`,
+  `brand_templates`, `grade_*`, `video_handlers`, `transitions`, `asset_forge`,
+  `proof_stage`, `thumb_template` and similar modules.
+- The retired Shorts direct pipeline: `shorts_autopilot.py`, `shorts_delivery*`,
+  `shorts_planning`, `shorts_scan`.
+- The Python composition, filter, 3D, template-compiler, tracked-graphics, roto
+  and keyer runtimes, and the legacy visual director.
+- The bundled Cleanup tool (`tools/code-cleanup-helper`) and its provenance
+  document; Cleanup lives in its own repository,
+  https://github.com/Hao0321/claude-skill-code-cleanup.
+- The v6 architecture document.
+- Examples `01_vertical_short.py` and `03_premium_fx.py`.
+- Some legacy Skill references tied to the retired runtimes.
+
+Kept: the `longform_maker` QA gates (`gate_core`, `plan_gate`, `pace_gate`,
+`script_gate*`, `shorts_gate*`, `editkin_voiceover_gate`, `music_engine`),
+`word_captions` with caption grouping and timeline for caption-quality
+scanning, delivery QA, the publish hub, the review server, outcome learning,
+interview planning, teardown, and examples 02, 04 and 05.
+
+### Migration notes
+
+- **Publish hub:** the demo remix sync output key is now `demo_remix`.
+- **Need the old FFmpeg pipelines?** Stay on tag `v0.24.1`. This release does
+  not provide a compatibility shim for the retired modules.
+- **Upgrading** with `python install_or_upgrade.py --install-root <folder>
+  --check` and then `--apply --install-skill` replaces the managed core. Managed
+  files that v0.25.0 no longer ships are backed up under
+  `.video-autopilot/backups/<transaction>/` and then removed;
+  `python src/release_manager.py rollback` restores the previous state. Your
+  profiles, config, media, outcomes and unknown custom files are untouched; a
+  locally edited managed file is backed up and replaced only on an explicit
+  `--apply` (automatic mode stops at `CONFIRM_REQUIRED`).
+- **Updates are now manual.** The 24-hour automatic update check ran from the
+  retired Shorts entry point. Run `install_or_upgrade.py --check`, or
+  `python src/release_manager.py auto` (checks at most once per 24 hours and
+  applies compatible releases only).
+- **Shorts and vlogs:** instead of `shorts_autopilot.py scan/build`, create an
+  Editkin v4 run (`python src/workflow_contract.py create --project ...
+  --material CLIP_ID=SOURCE_FILE`) and keep checking the Shorts spec with
+  `shorts_gate.gate_shorts(spec)`.
+- **Effects, grading, transitions, templates, screen-recording cleanup,
+  tracking and roto:** do them in Editkin through its modules, templates and
+  looks. Full-frame privacy checks still run in `final_delivery_qa` and still
+  require a human to look at every sheet.
+- **Code cleanup checks:** install
+  https://github.com/Hao0321/claude-skill-code-cleanup separately if you used
+  the bundled helper.
+- **Example 06 removed:** `examples/06_teardown.py` was already broken in v0.24.1 (it imported
+  statistics helpers that `src/teardown.py` never had), so it is deleted. To measure a
+  competitor's video, run `python src/teardown.py <video-or-folder>` directly.
+- Offline tests and CI still use synthetic fixtures; they are not real Editkin
+  renders, human approval or third-party account permissions. Signed updates
+  and independent security assurance are not claimed.
+
+## v0.24.0 (2026-10-16)
+
+- Split planning, rendering, matte collection, publishing state, source privacy
+  transforms and release installation into responsibility-based modules while
+  preserving the existing command and import entrypoints.
+- Validate and stage an update from the same bounded archive snapshot. A valid
+  same-version archive replacement between preflight and staging is rejected
+  before the installation changes.
+- Preserve the original three-member bootstrap: it may load only the fixed
+  installation component from the fully verified archive when that component
+  is absent from its temporary runtime. Current bootstrap extraction includes
+  the component explicitly.
+- Keep canonical-to-public synchronization closed-world, register the complete
+  executable dependency set, and verify standalone Skill materialization.
+- Bundle the complete official Cleanup v0.22.1 export plus the documented,
+  hash-bound Windows file-identity compatibility patch from upstream PR #3.
+- Public delivery remains media-only. Synthetic controller, DOM and media tests
+  do not grant live Editkin evidence, human approval, or third-party account
+  permissions. Update authenticity and independent security assurance are not
+  claimed by these source and integrity checks.
+
+## v0.24.1 — 2026-10-16
+
+- Fix UTF-8 byte-position handling in the public privacy gate's fixed-policy span normalization. Multibyte prefixes can no longer shift a reviewed literal's exemption onto adjacent source content.
+- Add positive and negative Unicode-prefix controls while preserving all existing privacy rules and the explicit package policy boundary.
+- The installer, media runtime, capability scope, and bundled Cleanup provenance are unchanged from v0.24.0.
+
+## v0.23.0 (2026-08-27)
+
+### Architecture cleanup and public release closure
+
+- Removed every severe Cleanup finding from the canonical Skill without
+  raising thresholds: publishing CLI, Shorts validation and tracked-graphics
+  presentation/rendering now have named modules behind compatibility facades.
+- Preserved byte-for-byte rendered video and alpha output while reducing the
+  tracked-graphics facade from 1,426 to 540 lines and its draw method from 228
+  lines to a two-line delegation boundary.
+- Reduced the Shorts gate from 1,005 to 803 lines and its main gate function
+  from 268 to 27 lines, with equivalent reports across the regression corpus.
+- Removed duplicated craft-reference prologues, repaired local navigation and
+  kept private production lessons outside the redistributable package.
+- Hardened private-to-public transformation so both workspace and release
+  manifests are resolved without an undefined compatibility symbol.
+- Added closed-world direct-file inventories for the canonical root, long-form,
+  silent-vlog, drama, knowledge, agent and reference trees. Every source is
+  explicitly derived, public-owned or private; additions, removals, overlaps
+  and changed public-owned analogue pins block sync. Private filenames and
+  exclusion reasons remain in one canonical-only control file, while the public
+  receipt retains aggregate private counts only.
+- Added a release-wide semantic privacy gate plus 68 deterministic high-risk
+  sanitizers. Dated raw feedback, location/GPS outcomes, local project IDs,
+  creator metrics, credentials, email and nonportable paths now fail closed.
+- Removed the personal runtime review-actor allowlist. Public installations now
+  use `VIDEO_AUTOPILOT_REVIEW_ACTORS`, default to no authorized actor, and keep
+  subjective review explicitly configured and human-owned.
+- Split the canonical synchronizer into inventory, renderer, transform and
+  support modules. The 265-file closed-world sync now includes deterministic
+  creator-neutral renderers for b-roll QA and the optional editorial bridge,
+  seeds eleven public-kit-owned files into fresh staging, and commits a receipt
+  binding 264 canonical UTF-8/LF output hashes plus canonical
+  inventory/public-owned evidence. Receipt verification strips a UTF-8 BOM
+  and normalizes CRLF/CR to LF, matching release payload bytes across Windows,
+  macOS and Linux checkouts.
+  A dedicated `release_integrity.py` boundary now re-hashes every receipt-owned
+  file from the exact staged ZIP payload and rejects unsupported receipt
+  semantics, count/path/hash drift,
+  symlinks, Windows junctions and other reparse-point aliases before traversal
+  or mutation. Boundary errors expose only package-relative paths.
+  The standalone bootstrap now materializes the complete two-module updater
+  runtime. Missing or corrupt local updater files fall back to the verified
+  archive. Same-version drift reports `REPAIR_AVAILABLE`; auto mode preserves
+  the confirmation gate, while an explicit apply repairs index-proven drift.
+  The receipt detects stale or accidental sync drift; it is not an external
+  signature against an attacker able to modify both the verifier and receipt.
+- Made updater backup transaction IDs collision-resistant at sub-second speed,
+  so immediate install/upgrade sequences cannot reuse the same backup folder.
+- Canonicalized a requested install root against its already-resolved parent,
+  so safe updater checks work under GitHub runner junctions and macOS `/var`
+  aliases without weakening link/reparse-point containment.
+- Hardened CI and tagged releases with architecture, documentation and
+  reproducibility gates; a release tag must point at the exact remote `main`
+  commit before GitHub assets can be published.
+- Added one pinned Python media-runtime contract for Pillow, NumPy and headless
+  OpenCV contrib/CSRT. CI and tagged releases now install and probe that same
+  contract plus ffmpeg/ffprobe on every supported OS/Python matrix, with UTF-8
+  process output enforced on Windows instead of crashing on valid CJK audit
+  messages. macOS CJK probing now avoids reserved UI fonts that Pillow cannot
+  render and fails safely when only an incompatible collection is present.
+  Linux CI/release runners now install and probe Noto CJK explicitly instead
+  of assuming a desktop image already contains a redistributable CJK font.
+
+### Imagegen-first material system
+
+- Upgraded the filter library to 38 reusable grade, temporal, transition and
+  subject-matte presets, including material-backed torn paper, film burn, ink,
+  prism, Xerox/halftone and Japanese washi treatments.
+- Added a hard Imagegen gateway: a missing semantic bitmap, texture, matte,
+  plate or fixed visual now emits `IMAGEGEN_REQUIRED`; generic icons,
+  gradients, blobs and procedural noise may not impersonate premium artwork.
+- Added an approval-gated material resolver. Newly generated assets are
+  candidate previews only until creator review; production selection fails
+  closed to a clean hold/cut instead of reusing an obsolete or ugly asset.
+- Preserved the truth boundary: receipts, prices, addresses, real products,
+  locations and other factual proof require verified source media and may not
+  be synthesized.
+
+## v0.22.0 (2026-08-21)
+
+### Unified filter library
+
+- Added one registry for 34 reusable grade, temporal, transition and
+  subject-matte filters across long-form, Shorts and Reels.
+- Added real frame-addressable renderers for torn-paper reveals, halftone rip,
+  ink bleed, film burn, lens blur, chromatic whip and other motivated effects.
+- Kept color at the source-before-graphics stage, prohibited LUT stacking and
+  required an editor-verified matte for every subject-only filter.
+- Added editor-style contact sheets, a labeled motion showcase, fail-closed
+  transition evidence, quality-corpus regressions and clean-install tests.
+- Added project/public knowledge path compatibility and a visual-style facade
+  so the new system does not turn the top-level visual director into an
+  architecture hotspot.
+
+## v0.21.2 (2026-08-21)
+
+### True-recut receipts and semantic overlays
+
+- Added frozen editorial fingerprints for source ranges, shot order, captions,
+  opening promise, visual language and effect decisions. A re-encode with no
+  material editorial change now fails closed as `FAKE_RECUT_BLOCKED`.
+- Added latest-runtime receipts so stale renderers, templates and masters cannot
+  silently replace a current delivery.
+- Retired the generic food frame and require every automatic overlay to declare
+  a semantic target and functional contract. Informational location chips now
+  keep their own safe-area style instead of being downgraded to body captions.
+- Split Beyblade top authenticity from stadium/launcher authenticity: comparison
+  content may honestly label replica tops, while unknown public-facing equipment
+  stops at an explicit authenticity review gate.
+- Added an immutable creator-withdrawal ledger. Withdrawn unpublished renders
+  are excluded from discovery, audits and READY sync without deleting the media
+  or falsely turning a gear-specific concern into a ban on replica-top content.
+- Sanitized the public learning state to active generalized rules only; private
+  review quotes, project names, analytics and contradiction evidence remain local.
+- Expanded release-readiness navigation and exclusions so generated smoke-test
+  copies are not mistaken for canonical source files.
+- Actually version the cross-platform CI and tag-triggered release workflows.
+  v0.21.1 documented them, but `.github/` was still ignored and the workflows
+  never reached the remote repository; v0.21.2 corrects that false release claim.
+
+## v0.21.1 (2026-08-20)
+
+### Release automation repair
+
+- Publish the previously local-only GitHub CI and release workflows so every
+  tagged release is tested on Windows, macOS and Linux before assets are built.
+- Keep FFmpeg, ffprobe, OpenCV, Pillow and browser/SVG standards as reusable
+  low-level engines; the editing schema, timeline, components, adapters, routing,
+  QA and migration layer remain self-authored.
+
+## v0.21.0 (2026-08-20)
+
+### Self-authored programmatic motion runtime
+
+- Added a global integer-frame composition schema and compiler for Shorts,
+  Reels and long-form projects across every topic route.
+- Added self-authored component animation, browser seek and vector/SVG adapters;
+  FFmpeg, OpenCV, Pillow and browser standards remain low-level engines only.
+- Added evidence-gated tracked telemetry, photographed-object black-to-colour
+  diagonal sheen and foreground/background parallax hard-cut routes.
+- HyperFrames and Remotion remain capability benchmarks only: neither is an
+  installed runtime dependency or a project source format.
+- Split tracked-graphics validation and roto sequence construction into audited
+  modules, removing the final severe source-health findings.
+
+### Unattended fail-closed editing and one creator review queue
+
+- Added reversible pre-render downgrades for effects, transitions, 3D routes and
+  unknown input transforms that lack production evidence.
+- Added machine-only coverage scoring with an explicit `CREATOR_REVIEW_REQUIRED`
+  boundary; automation can never certify taste or authorize public publishing.
+- Added an atomic, SHA-keyed and concurrent-writer-safe central review queue with
+  idempotent reruns and superseded-revision history.
+- Wired the standard into both Shorts and long-form delivery, system health,
+  Quality-95 architecture acceptance and the managed public upgrade package.
+- Preserved user media, profiles, outcomes, unknown files and creator-only review.
+
+## v0.20.0 (2026-08-20)
+
+### 千萬剪輯雙基準、盲測與可信效果證據
+
+- Added one diagnostic compiler that combines MrBeast information craft with
+  影視颶風 cinematic craft while keeping clarity, continuity and truth above spectacle.
+- Added a fixed 24-project editorial-parity harness with calibration, regression,
+  blind-holdout splits, per-artifact hashes and source-leakage checks.
+- Hardened effect promotion: three real-footage shots across two domains now need
+  hash-verified source/render/frame-QA/review artifacts, measured assertions and
+  creator approval before `VERIFIED_AUTO`.
+- Fixed root-level `**/` Cleanup exclusions and shipped the calibrated evaluator
+  with the public kit; `--quiet` R&D output remains separately persisted.
+- Preserved non-destructive upgrade, rollback and user-media protection contracts.
+
+## v0.18.0 (2026-08-13)
+
+### Evidence-backed MrBeast production source map
+
+- Split observed results into editorial, motion graphics, tracking, roto,
+  3D, VFX, colour and sound instead of treating every effect as an asset.
+- Added a machine-readable source map with evidence tiers, honest capability
+  states, per-shot requirements, fallbacks, QA and 26 source-production jobs.
+- Rebuilt the Asset Workshop backlog around editable rigs, materials, emitters,
+  UI shells, Blender scenes and licensed sound families; fixed PNG text and icon
+  packs no longer count as production assets.
+- Added the clarity-before-stimulation gate and locked expensive 3D/VFX work
+  behind an approved animatic or wireframe.
+
+## v0.17.0 (2026-08-13)
+
+### Cleanup-first architecture and honest measurement
+
+- Added a calibrated architecture gate with evaluator/config hashes, static import
+  cycles, repository layer rules, forbidden dependencies and parse-error evidence.
+- Split asset usage persistence and index migration beneath the registry, removed
+  the registry/catalog/memory cycle and kept legacy imports behind a compatibility facade.
+- Corrected project scoring to normalize against the current sum of possible points;
+  adding a gate can no longer create a false 100/100 result.
+- Made storage audit JSON machine-safe with one parseable document and preserved
+  human display size as data.
+- Added Cleanup-first R&D rules, bounded exception requirements and durable failure memory.
+- Kept the 0.17 upgrade transactional: user media, profiles, outcomes and unknown files remain protected.
+
+## v0.16.0 (2026-08-13)
+
+### One publishing hub and downgrade-safe artifact governance
+
+- Unified READY and PUBLISHED packages under `videos/_PUBLISH_HUB/` with one
+  `START_HERE.md` entry point for long-form, Shorts and remix packages.
+- Enforced exactly one delivery video per package, SHA-256 validation,
+  `artifact_revision`, and fail-closed rejection of version-like delivery names.
+- Added audited retirement for superseded package media and active `_out` render
+  iterations while preserving raw footage and canonical source files.
+- Added a complete downgrade-name inventory and exact-duplicate hard-link flow;
+  user paths stay valid while identical bytes occupy one physical allocation.
+- Fixed Windows CP950 console failures for multilingual publishing JSON.
+- Upgraded the public architecture and managed auto-update window to 6.2 / 0.16.
+
+## v0.15.0 (2026-08-13)
+
+### Efficient templates and evidence-gated cinematic craft
+
+- Added `template_compiler.py`: one-video style lock, intra-video layout variation,
+  16:9/9:16 reflow, structural-only cache, fatigue control and compact render briefs.
+- Wired the compiler into the visual director, long-form cards and vertical Shorts.
+- Added `mediastorm_craft.py` and an auditable benchmark for shot grammar, camera,
+  editing, sound, color, graphics/VFX and quality control.
+- Expressive transitions now require shot-pair evidence. Missing action, direction,
+  foreground occlusion or motion evidence automatically falls back to a clean cut.
+- Production template renders hide internal labels such as `HOOK`, `LOWER THIRD`
+  and style names unless explicit debug labels are requested.
+- Upgraded the public architecture to 6.1 while preserving transactional, protected
+  user data and compatible automatic updates.
+
+## v0.13.1 (2026-08-12)
+
+### Complete public architecture rebuild
+- Published the private-safe architecture layer as redistributable source: context routing, asset
+  intelligence, bounded knowledge, visual master, aesthetic/thumbnail scoring, tracking,
+  Quality-95 review, publishing hub, storage lifecycle and outcome learning.
+- Expanded the bundled `$video-autopilot` Skill with progressive reference routing and hard visual,
+  editing, evidence, privacy and update contracts.
+- Added deterministic allowlist sync, privacy fail-closed checks and `AUTOPILOT_MANIFEST.json`.
+- Added procedural Bright Editorial and motion fallbacks. A clean clone works without the optional
+  Motion Kit; installing it automatically upgrades the available visual assets.
+- Rebuilt one-command health checks for the complete public architecture.
+- Kept media, analytics, credentials, machine paths and user outcomes out of the release; runtime
+  learning stays in protected local paths.
+- Preserved the v0.13 compatibility window for transactional, non-destructive updates.
+
+## v0.13.0 (2026-08-12)
+
+### Complete open-source distribution and safe iteration
+- Added `release-manifest.json` as the only public ownership boundary. The release is allowlisted;
+  user media, profiles, credentials, analytics, local outcomes and unlicensed assets are protected
+  and cannot enter a managed package.
+- Added `src/release_manager.py`: deterministic release zip, archive + per-file SHA-256, stable
+  release channel, semver/compatibility checks, legacy version detection, transactional backups,
+  idempotent install state, automatic rollback and manual rollback.
+- Compatible updates can run automatically, at most once per 24 hours. Major/incompatible updates
+  and locally modified managed files return `CONFIRM_REQUIRED`; update-channel failure never blocks
+  video work.
+- Added standalone `install_or_upgrade.py` so copies older than the updater can bootstrap directly
+  from the signed-by-hash release channel.
+- Added a distributable `codex-skill/video-autopilot` with a managed-marker sync contract. Existing
+  unowned skills are never silently adopted.
+- `system_health.py` now includes release-manager behavior and release-system core files.
+- Documented installation, safe automatic iteration, rollback and maintainer release steps in both
+  Chinese and English.
+
+## v0.12.0 (2026-08-06)
+
+### Readability & truthfulness gates（實測校準三連發）
+- **S-R reading-speed gate**: per-caption chars/sec — warn >5, **fail >7**.
+  Field-tested: a 13-char two-line caption at 0.74s = 17.6 c/s is physically unreadable.
+  Precedence: readability (S-R) **beats** caption density (S-O). Dwell must scale with text length.
+- **S-P risky-claim lint (fail-level)**: captions containing absolute quantifiers (滿/都是/整X/每X),
+  counts, material claims (原木/石條), dark-color claims (墨綠), superlatives (世界最/僅此一家)
+  or promo claims (吃到飽) now **require an evidence entry** (`SPEC["evidence"][caption]`) or the
+  build blocks. Derived from an adversarial audit that refuted 29 captions — 80% fell in these
+  six machine-detectable classes. Not a word ban: "use it and show your receipt".
+- **S-Q first-frame quality (warn)**: flags a chosen first frame whose sharpness is <60% of the
+  best candidate in the material pool (free data from scan-time `_scan.json`), listing sharper
+  alternatives. Content judgment can override (motion blur on waterfalls is legitimate).
+- **S-A relaxed structurally**: the "what" line may now sit as seg1's first caption — fitting two
+  captions inside a ≤2.0s first cut guarantees an S-R violation, so identity is carried by the
+  place line + persistent address bar.
+- `channel_tracker`: multi-platform `record_metrics()` / `platform_table()` (yt/ig/fb) with
+  hard input validation; defensive against legacy action rows.
+- New knowledge: `knowledge/genre-editing-craft.md` — six-genre editing grammar
+  (gaming / unboxing / DIY / pets / education / general technique), 115 real sources,
+  web-researched tier (below own-teardown tier; upgrade path documented).
+- Plan skeleton: unified one-copy-for-all-platforms COPY block; evidence dict scaffold;
+  S-R/S-P/S-Q rules embedded.
+
 # Changelog
 
 All notable changes to **video-autopilot-kit** are documented here.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
+
+## [0.11.0] — 2026-07-28
+
+**A borrowed number wearing an authority label is worse than no number at all.** Four unrelated
+parts of the kit turned out to be making the same mistake, so this release fixes it four times.
+The Shorts gate shipped **one duration band for every platform** — but the dead zone inside it
+was measured on *YouTube* Shorts, and a frame-by-frame teardown of a batch of IG/FB vertical
+videos found normal-performing cuts sitting right inside that window; a rule like that doesn't
+merely fail to help, it makes your cut worse, because you trust it. `script_gate` shipped a
+**jargon whitelist derived from one creator's transcripts** — copy that and you are checking
+*your* script against *somebody else's* audience: it waves through the words your viewers don't
+know and blocks the ones they've known for years, and you believe it either way. The algorithm
+playbook quoted **retention thresholds with no citable source** next to ones that had them. And
+the new competitor-teardown tool's OCR reports 0.85-0.92 confidence *while being wrong*, so a
+confidence threshold cannot save you from it.
+
+So: the duration band is now **platform-aware**; the four audience word-lists now **ship empty**
+with the recipe for building your own; unsourced thresholds are **flagged in place** and a
+compliance knowledge base with 53 graded citations lands to enforce **no link, no number**; and
+the OCR's boundaries are written into the tool itself rather than left to the reader's judgment.
+The two findings that came out of that teardown ship as **a warning and a description, never a
+block**, because the batch they came from was all successes with no failure control group —
+uncertain knowledge reports numbers, it doesn't hand out verdicts. Nothing here removes a
+capability. It removes borrowed certainty.
+
+### Added
+
+**Vertical-Shorts line — the band stops pretending YouTube is every platform**
+- **`PLATFORM_RULES` in `src/longform_maker/shorts_gate.py`** — `yt_shorts` (13-25s, dead zone
+  26-44s) / `ig_reels` / `fb_reels` (13-60s, no dead zone). Set `spec["platform"]`; omit it and
+  you get `DEFAULT_PLATFORM = "yt_shorts"`, which is **byte-for-byte the v0.10 behavior**
+  (`DEFAULT_RULES` is now expanded *from* that platform entry, so the table and the defaults
+  cannot drift apart). The platform only supplies **defaults for the three duration keys** —
+  `rules={...}` is applied afterwards and still wins per key, so you can name a platform and
+  narrow its band in the same call. An unrecognized platform name is a **blocking S-B failure**,
+  never a silent fallback; `merge_rules(rules, platform)` raises on it, exactly like a typo'd
+  rule key. `report["platform"]` records which band was applied.
+- **`S-O` caption-rhythm rule (warn level) in `shorts_gate.py`** — a median content-caption dwell
+  above `cap_dwell_warn` (1.8s), or fewer than `cap_rate_warn` (30) caption changes per minute,
+  produces a warning, and the report carries the two measurements (`cap_rate` / `cap_dwell`)
+  whether or not it fires. Measured across the sample batch, **every single video changed
+  captions faster than it changed shots** — one of them cut 5 times in 32 seconds while changing
+  captions 40 times. The actionable form: when you're short on footage, let the captions carry
+  the pace instead of forcing cuts. It **never blocks a build** — the batch was all successful
+  videos with no failure control, and a rule that fires on every normal cut just gets ignored.
+  New letter deliberately skips S-M / S-N, which the knowledge file already owns as
+  human-judgment items (v0.10.0 had to fix an S-B / S-H collision caused by exactly this).
+- **`knowledge/vertical-teardown-method.md`** — how to tear down a vertical video with `ffmpeg`
+  alone, written so you can run it on your own competitors: scene-detection for cut rate,
+  the same detector **cropped to the caption band** (at a much lower threshold) for caption-change
+  rate, ASR for speech rate, and a dependency-free snippet that turns the timestamps into
+  cuts/min + median gap + gap stdev + lines/min + median dwell. Includes the traps: `-v error`
+  **swallows `showinfo` output** (it logs at info level on stderr, so you get an empty list and
+  conclude the video has no cuts); every threshold must be hand-checked against a manually
+  counted 10-second window before the numbers mean anything; and platform loudness normalization
+  makes integrated-loudness readings say nothing about the author's choices. Then the findings:
+  three rhythm archetypes separated by **cut-gap standard deviation** (beat-locked ≈0.03-0.32 vs
+  narrative-arc ≈0.9 vs static/text-driven ≈1.5-3.4), font choice driven by **background
+  busyness** rather than taste, prices as standalone display type, post skeletons (structure and
+  sentence patterns only — no source text), and post length determined by where the CTA lives.
+  Sample boundary stated up front: n=7, all successes, no failure control, front-of-house
+  numbers only — so "coexists with success" is not "causes success".
+- **`src/teardown.py` — one command turns a rival's vertical video into comparable numbers.**
+  `python src/teardown.py <file-or-folder>` prints cuts/min, the cut-gap distribution
+  (median + stdev + shortest), caption-change rate, the **captions÷cuts** verdict that says
+  whether the clip is paced by editing or by text, and integrated loudness. **Dependency-tiered
+  on purpose**: `ffmpeg`/`ffprobe` are required; `rapidocr-onnxruntime` (~25MB installed here,
+  pulls in neither torch nor paddle) and `opencc-python-reimplemented` are **optional** — without
+  them the tool skips caption extraction, prints the install command, and **still exits 0** with
+  every rhythm number intact. ⚠️ The OCR's limits are written into the module docstring because
+  they are easy to misuse: burnt-in captions read at 0.92-1.00, real-world signage at ≈ 0, and
+  **a wrong read still reports 0.85-0.92 confidence**, so raising `min_conf` does not filter the
+  failures. It exists to read *other people's* finished captions back out — never to generate the
+  product names or prices in your own video.
+- **`examples/06_teardown.py`** — three fabricated clips, no media, no `pip install`, no ffmpeg:
+  two of them share an identical median cut gap and feel nothing alike (0.00 vs 1.15 stdev), and
+  a 3-cut clip still reads fast because its captions carry the pace. It also prints whether the
+  optional OCR packages are present and what you lose without them, so the degraded path is
+  demonstrated rather than promised.
+- **`IMPORT_SANITY` in `src/system_health.py`** — a third check class, listed and labelled
+  separately from `TESTS` so it is never mistaken for one. Modules like `teardown` are analysis
+  tools whose "correct" output cannot be asserted, so instead the health check imports them in a
+  subprocess **with every optional package forced to `ImportError`** (a `sys.meta_path` blocker)
+  and runs `--help`. That makes "missing optional packages degrade instead of crash" a mechanical
+  guarantee rather than a claim in a docstring.
+
+**Script line — the word-lists now ship empty, on purpose**
+- **`load_vocab()` / `reset_vocab()` / `vocab_is_empty()` in `src/longform_maker/script_gate.py`,
+  and `SPOKEN_OK` / `SUBSTITUTE` / `NEED_PAIR` / `HARD_BAN` now ship blank.** v0.9 shipped these
+  four layers pre-filled from one creator's transcripts with a comment saying "replace these" —
+  nobody replaces a list that already works. They now start empty and load from JSON:
+  `load_vocab("your_audience_vocab.json")` (or a dict) returns per-layer counts, keys beginning
+  with `_` are ignored so you can leave notes to yourself in the file, and matching is
+  lower-cased. **An empty vocab does not block you**: term scanning is skipped and the gate
+  returns a single `lang.no_vocab` warning, so the pipeline runs from day one and the table grows
+  later. New words keep their lifecycle — `lang.unknown_term` warn → you grade it → it enters a
+  layer.
+- **`knowledge/script-retention-craft.md`** — pillars 2 and 3 of the three-pillar script model:
+  how to build the four-layer vocab **from your own transcripts** (which is the only place it can
+  come from), and the retention-rhythm craft the gate can't check — hook triple, open/close loop
+  discipline, payoff density, the one-breath test, and saving your second-best opening for the
+  end. Every number in it (60-90s, 45s, 35-40 chars, 20-25%) is labelled a **heuristic starting
+  value, not a measured constant**, with the instruction to recalibrate against your own retention
+  curve and to measure your real speaking rate before trusting the duration estimate at all.
+- **`templates/style_profile.template.md` + `templates/audience_vocab.example.json`** — the
+  cumulative counterpart to the 5-minute `voice_profile`. §5 of the template is a vocab audit
+  worksheet whose output is the JSON `script_gate` eats; the JSON ships **blank by design** and
+  says so in its own `_ship_state` field. The template's own rule for AI-assisted filling is the
+  useful part: make the model cite which sample sentence each answer came from — **an answer with
+  no citation is one it invented, delete it and ask again.**
+
+**Algorithm line — sourced numbers only**
+- **`knowledge/ai-content-compliance.md`** — 13 rules (R26-R38) plus a 10-item pre-publish
+  checklist for creators who make content *with* AI: the realistic-media disclosure gate, the
+  original-contribution requirement, anti-templating, **the three deepfake red lines (criminal
+  liability, blocked at topic-selection time, which is where it's cheapest)**, voice cloning
+  restricted to cloning yourself, no metadata laundering, and **R35: only cite numbers that have
+  an official source**. Opens with an explicit validity/jurisdiction/disclaimer block — it is a
+  2026-07 snapshot across four jurisdictions as *examples, not a list*, it is not legal advice,
+  and commercial use warrants a local professional. Starts with a pipeline-exposure exercise
+  (label each stage of *your* pipeline SAFE / WATCH / ACT) rather than rules, because the rules
+  only mean something against a specific pipeline.
+- **`knowledge/ai-content-compliance-sources.md`** — 53 graded citations behind those rules,
+  tagged `[official]` (primary) / `[reported]` (press) / `[speculative]` (**no official source
+  found — never goes into a script**), each with a stable `§xxx-NN` anchor a rule can point at.
+  It's a verification appendix: `grep` the anchor when you need to check a claim, don't read it
+  daily.
+- **`youtube-algorithm-mastery.md` §2b — the two-machine model (recommendation vs. search).**
+  The four traffic surfaces collapse into two machines because their curve shape, lifespan,
+  diagnostic metrics and repair actions are all different, and reading both with one set of KPIs
+  is what produces "my best-retention video got no views". Covers which machine a topic feeds,
+  how to tell from the traffic mix which one picked a video up, the first keyword as the cluster
+  steering wheel, and a **four-box checklist that was explicitly demoted from an equation** —
+  none of its four variables was ever tested in isolation, its thresholds were regressed after
+  the fact from one channel's own samples, and its effect sizes came from n=1 pairings. Every
+  threshold is `<fill in>` with §2b-5 giving the SOP for deriving yours from 3-5 of your own
+  videos.
+- **`youtube-algorithm-mastery.md` §2 — "48h vs day-14", declared the kit's single source of
+  truth for post-publish timing.** "48 hours decides everything" is retired (evaluation runs for
+  weeks). The replacement is a table: day-0 feed the seed, **0-48h observe and change nothing**
+  (swapping packaging inside the test window contaminates the Test & Compare sample you are
+  running), day-14 run the decision tree. The one early-kill exception is the **seed-fail triad**
+  — impressions stalled *and* CTR below your own ignition band *and* Browse share near zero, all
+  three at once; one or two of them lit is what a slow-burning recommendation wave looks like.
+  `youtube-algorithm-overview.md`, `youtube-algorithm-2026.md` R18 and `viral-playbook-framework.md`
+  now all defer to this section instead of carrying three drifting copies of the deadline.
+
+### Changed
+- **`examples/04_shorts_gate.py`** — now runs the same 31s spec three ways: rejected by the
+  shipped band, accepted under your own `rules=`, and accepted with **no overrides at all** by
+  naming `platform="ig_reels"`. Reports print the platform, the measured caption rate/dwell, and
+  gloss warnings the same way they gloss failures — so it's visible that `[WARN]` doesn't stop a
+  build. Still no ffmpeg, no `pip install`, no media; still exits 0.
+- **`src/shorts_autopilot.py` carries the platform end-to-end** — `scan --platform ig_reels` aims
+  the auto-arranged segment lengths at that platform's band and writes `platform=` into the
+  generated `_plan.py`, so `build` judges the cut by the same band the plan was designed for.
+  (The two silent mismatches found while wiring this up are under **Fixed**.)
+- **`knowledge/shorts-mastery-2026.md`** — S8 now carries the YouTube-only caveat and links to the
+  measurements; S-B documents the platform layer; S-O added to the mechanical rules with its
+  warn-only rationale; the S-A~S-O / S-M / S-N ownership note now spells out why new rules take a
+  new letter.
+- **`src/longform_maker/script_gate.py` self-test now runs on the shared `gate_core` shell** —
+  same PASS/FAIL printing and exit code as every other gate, with the rules themselves staying in
+  the file. New assertions cover the vocab lifecycle in both directions: empty vocab must scan
+  nothing and emit exactly one `lang.no_vocab` warning, `load_vocab` must populate all four layers
+  from a dict *and* a JSON path (ignoring `_`-prefixed keys), and **the shipped
+  `audience_vocab.example.json` must both parse and still be blank** — a schema-drift guard that
+  also fails loudly if anyone ever "helpfully" fills the example in.
+- **`knowledge/script-style-framework.md`** — opens with a map of which of the three script
+  pillars each file owns (tone here, audience language and rhythm in `script-retention-craft.md`,
+  the mechanical subset in `script_gate.py`), because "sounds like me" and "keeps people watching"
+  are different failures with different fixes. Sixth cheat-sheet rule added: **sounding like you
+  is not the same as being ready to record.** Getting-started counts raised to ~5 samples to start
+  and 10+ before the profile is stable, with the vocab audit as an explicit step.
+- **`templates/voice_profile.template.md`** — relabelled the **5-minute minimum version** and
+  pointed at `style_profile.template.md` as the cumulative one, so it's obvious which to reach for.
+- **`knowledge/meta-lessons.md` M110** — now states *why* the four layers ship empty rather than
+  just saying to build your own.
+- **`knowledge/youtube-algorithm-overview.md`** — cheat sheet reordered around the two-machine
+  question and the corrected timing; Mode E's swap window rewritten to defer to §2's decision
+  tree; the file map now lists all six algorithm/compliance files instead of two.
+- **`knowledge/youtube-algorithm-2026.md`** — R18 defers to the timing section instead of
+  restating a deadline; the AI-enforcement passage is now an entry point to the compliance file
+  and marks its own headline figures `[reported]`.
+- **`knowledge/viral-playbook-framework.md`** — §3 expanded from a three-line grading scale into a
+  runnable adversarial pass: **five attacks** to run against each of your own conclusions (sample,
+  measurement window, confounds, causal direction, effect size), a fill-in grading table, and six
+  common root causes. Two disciplines added — check a conclusion's grade before citing it, and
+  **treat effect sizes as direction, not coefficients**. REFUTED conclusions are now explicitly
+  *kept* with the data that killed them, because deleting one guarantees reinventing it.
+- **`src/system_health.py`** — the new knowledge files joined `CORE_FILES`, and the report now
+  prints three clearly separated classes (`TESTS` / `IMPORT_SANITY` / `CORE_FILES`) so a weaker
+  guarantee never reads as a self-test.
+- **`SETUP.md` / `SETUP.en.md`** — §3 gained the upgrade path from the 5-minute voice profile to
+  the cumulative style profile and its vocab audit; §8 documents `platform=` as the way to pick a
+  duration band without hand-writing overrides.
+- **`README.md`, `README.en.md`, `knowledge/README.md`, `examples/README.md`** — module tables,
+  index entries and the runnable-example list updated for the script line, the compliance files,
+  the teardown tool and the platform-aware band.
+- **Self-test coverage for both new Shorts rules is bidirectional** — the same 35.5s cut must be
+  blocked on `yt_shorts` *and* pass on `ig_reels`/`fb_reels`; `rules=` must be able to re-narrow a
+  wide platform *and* widen the default one; S-O must warn on a sparse cut *and* stay silent on a
+  dense one, with each threshold overridable independently. Checking only that a rule fires cannot
+  tell a working gate apart from one that blocks everything.
+
+### Fixed
+
+Both of these were caught before release, and both are the same shape: **a call convention that
+was harmless until a new layer was inserted underneath it.** Pre-merging a rules dict was fine
+while "defaults → your overrides" was the whole story; the moment `platform` slid in between the
+two, handing a merged dict downstream started overwriting the very band the platform had just
+chosen. Neither raised anything.
+
+- **`shorts_autopilot.build()` would have judged every cut by the *default* platform's duration
+  band, whatever `spec["platform"]` said.** It called `merge_rules()` itself and passed the result
+  to `assert_shorts(spec, r)` — but the merge order is defaults → platform → your overrides, so an
+  already-merged dict arrives in the *overrides* slot and clobbers the platform layer. Fixed by
+  handing the caller's raw `rules=` straight through and letting the gate merge exactly once
+  (`assert_shorts()` now forwards raw `rules=` too, so no caller can reintroduce it). **Why this
+  class of bug is the dangerous one**: nothing crashes and nothing errors. A 35s Instagram Reel
+  gets rejected for sitting in *YouTube's* dead zone, with a precise, confident, wrong explanation
+  attached. A crash sends you hunting for the bug; a plausible wrong verdict sends you back to
+  re-cut a video that was fine — and you never doubt the tool, because the tool never complained.
+  Regression guard: a 35.5s `ig_reels` spec must survive **`assert_shorts`**, not merely
+  `gate_shorts`. The original self-test only exercised the non-asserting path, which is precisely
+  how a defect hides one function above the thing you tested.
+- **`build()`'s post-gate QA and `REPORT.md` would have been measured against a different band
+  than the gate used.** The thresholds reused after the gate were still merged *without* the
+  platform, so the finished-file duration check and the generated report could quietly contradict
+  the gate that had just passed the same cut — one document, two sets of numbers, no error
+  anywhere. They now re-merge with `spec["platform"]`, so gate, QA and report are guaranteed to be
+  quoting the same band.
+
+### Removed
+
+*(Removal notes name the **category** that left, never the value — a changelog that quotes the
+number it just deleted becomes that number's last surviving publication.)*
+
+- **The back-office-readout thresholds are gone from the algorithm line, and "relabelled" no
+  longer counts as removed.** The weekly-KPI table in `youtube-algorithm-mastery.md` §TL;DR and
+  the teaching-checkpoint retention table in §3 both shipped concrete values; the checkpoint set
+  was additionally restated in `youtube-algorithm-overview.md`'s cheat sheet and in Modes B and D,
+  so one edit could never have finished the job. Both tables are now `<fill in>` in all five
+  places, with the regression procedure attached (split your published videos by "did the
+  algorithm pick it up", read where the two groups separate). The reasoning, stated once so it
+  doesn't have to be rediscovered: **CTR / AVP / retention / traffic-mix percentages are things
+  only a channel's own Studio can see**, which means any specific threshold with no citable source
+  *is by definition somebody's private readout, whatever label sits above it*. An earlier pass had
+  left those tables in place under a "working thresholds, not public benchmarks" caption and
+  treated that as sufficient — it wasn't. A weaker label on an unchanged number still gets copied.
+  **Deliberately kept, and why**: §4's CTR grading band (2-4% / 4-6% / …) still prints ranges.
+  It is a *scale*, not a target — it says what a number means, not what yours should be — and the
+  two values you actually act on (your ignition band, your detonation band) sit right beneath it
+  as `<fill in>`. It stays flagged as "direction only, no citable source"; if you find it being
+  used as a pass/fail line anywhere in the kit, that's a bug — open an issue.
+- **⚠️ Supersedes a claim made in 0.10.0.** That release's Removed section ends its
+  `viral-playbook-framework.md` entry with "the four remaining bare numbers in §2 station 6 are
+  now explicitly labelled as public 2025-2026 benchmarks rather than self-measured values."
+  **Read that as a description of a bug, not of the current file.** The label was wrong — this
+  repo never held a citable source for those four — and the numbers themselves were dropped, not
+  relabelled; §2 station 6 now carries `<fill in>` plus the measurement recipe and says so in
+  place. The 0.10.0 text is left unedited because rewriting history hides the mistake, but no
+  reader should take it as the shipping state.
+- **The four `script_gate` audience word-lists ship blank** (`SPOKEN_OK` / `SUBSTITUTE` /
+  `NEED_PAIR` / `HARD_BAN`). What left was *one creator's* jargon grading, not the layering — the
+  four-layer lifecycle is intact and `load_vocab()` fills it from your own transcripts. The
+  shipped `templates/audience_vocab.example.json` is asserted blank by the self-test, so a
+  well-meaning future fill-in fails loudly instead of quietly re-adopting somebody's vocabulary.
+- **`youtube-algorithm-mastery.md` §2b-5 no longer ships the three-video comparison it was
+  derived from** — that was a single channel's per-video analytics. The section is now the
+  procedure for generating the equivalent table from 3-5 of your own videos.
 
 ## [0.10.0] — 2026-07-28
 
@@ -806,3 +1837,42 @@ creator system into a reusable framework.
 ### Not included (by design)
 - The original creator-specific orchestration layer (personal pipeline rules,
   brand, community config) — define your own via `templates/content_pipeline.template.md`.
+## v0.14.0 (2026-08-12)
+
+### Design DNA, subject-bound sheen and honest 3D
+- Distilled 33 private visual references into a redistributable, anonymized ten-family design DNA;
+  the original images and local paths remain private.
+- Added a format-aware design compiler that selects composition, palette, typography, texture and
+  motion by topic, role and energy instead of applying one generic template to every video.
+- Rebuilt diagonal sheen as a tracked subject-matte effect for tops, cars, glass, plastic and other
+  hero objects. Full-frame flashes and using the sheen as a transition are hard blockers.
+- Added an evidence-gated MrBeast editing event system for promise opens, value labels, challenge
+  ledgers, tracked callouts, scale ladders, proof freezes, money bursts and motivated transitions.
+- Added an honest 2.5D/3D planner for depth cards, billboards, turntables, camera-solved composites,
+  data spaces and extruded type; unavailable inputs now downgrade explicitly instead of faking 3D.
+- Upgraded the public architecture to six planes: Control, Decision, Design, Asset, Execution and
+  Evidence, with new Quality-95 blockers and regression cases.
+- Preserved transactional upgrades, protected local data and the v0.3+ compatibility window.
+# v0.19.0 — 2026-08-13
+
+- Closed-world publishing contract: every completed Shorts `current.mp4` must have exactly one hash-matching publish package.
+- Shorts Build now commits QA → storage → publishing registration → registry/index as one required delivery path.
+- Added a root publishing shortcut, clickable video/copy links, and `publish open` support; no more hunting through per-job `_out` folders.
+- Added non-destructive workspace schema v7 migration plus bounded startup auto-update/re-exec.
+- Public upgrade fixtures now cover clean install, compatible upgrade, second-run idempotency, protected files, local modifications, and rollback.
+## Unreleased
+
+- Bundle Code Cleanup v0.22.1 with its complete 70-file public source inventory,
+  upstream commit pin and hash-bound bundle manifest. Added dependency, tamper
+  and fixture-boundary regressions.
+- Keep one public workflow implementation in `src`; repository Skill adapters
+  forward to it, and standalone Skill installation materializes all required
+  modules. Validate the declared canonical source closure without importing it.
+- Fix the clean bootstrap's missing archive dependency and make the workspace
+  migration CLI use its explicit root consistently.
+- Use bounded asset history and named geometry, timing and command boundaries.
+  Retain private production evidence locally.
+- Public distribution regression: 60 tests pass locally. Static length reviews,
+  real Editkin rendering and external service acceptance remain separate gates;
+  this source update does not create a new stable release or certify those claims.
+

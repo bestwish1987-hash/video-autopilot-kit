@@ -1,0 +1,103 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PYTHONUTF8: '1'
+  PYTHONIOENCODING: 'utf-8'
+  PYTHONDONTWRITEBYTECODE: '1'
+  OLD_RELEASE_URL: https://github.com/Hao0321/video-autopilot-kit/releases/download/v0.28.1/video-autopilot-kit-v0.28.1.zip
+  OLD_RELEASE_SHA256: 4e442e0308378fee25b7bda2fb4327e4df372a25024e5f78f712d35182bbc2c2
+
+# v0.29.0: the kit is retired. A release attaches the retirement zip (with
+# release-index.json), its SHA-256 and release-channel.json, in the format the
+# old updater reads, so an old install that runs its updater becomes the
+# retirement shell. install_or_upgrade.py is no longer attached: new installs
+# are not possible.
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - name: Require the exact remote main commit
+        shell: bash
+        run: |
+          git fetch origin main --no-tags
+          test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
+      - name: Verify tag matches manifest
+        shell: python
+        run: |
+          import json, os
+          manifest = json.load(open('release-manifest.json', encoding='utf-8'))
+          tag = os.environ['GITHUB_REF_NAME']
+          expected = f"v{manifest['version']}"
+          if tag != expected:
+              raise SystemExit(f"tag {tag} != expected {expected}")
+      - name: Install pinned Cleanup evaluator
+        shell: python
+        run: |
+          import os, shutil, subprocess
+          from pathlib import Path
+          repository = "https://github.com/Hao0321/claude-skill-code-cleanup.git"
+          commit = "2b12398923297b49064413dc8f9376373866fbda"  # v0.23.0
+          checkout = Path(os.environ["RUNNER_TEMP"]) / "claude-skill-code-cleanup"
+          subprocess.run(["git", "init", "--quiet", str(checkout)], check=True)
+          subprocess.run(["git", "-C", str(checkout), "fetch", "--quiet", "--depth", "1", repository, commit], check=True)
+          subprocess.run(["git", "-C", str(checkout), "checkout", "--quiet", "--detach", "FETCH_HEAD"], check=True)
+          head = subprocess.run(["git", "-C", str(checkout), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+          assert head == commit, head
+          target = Path.home() / ".codex" / "skills" / "code-cleanup-helper"
+          shutil.rmtree(target, ignore_errors=True)
+          shutil.copytree(checkout / "code-cleanup-helper", target)
+          assert (target / "scripts" / "audit.py").is_file()
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as stream:
+              stream.write(f"CLEANUP_HELPER={target}\n")
+          print("Cleanup evaluator pinned:", commit)
+      - name: Run release gates
+        run: |
+          python scripts/public_privacy_gate.py --self-test --repository .
+          python scripts/retired_kit_gate.py --self-test --repository .
+          python "${{ env.CLEANUP_HELPER }}/scripts/check_links.py" . --config audit.config.json
+          python "${{ env.CLEANUP_HELPER }}/scripts/check_drift.py" . --config audit.config.json
+      - name: Old installs update to the retirement shell
+        shell: bash
+        run: |
+          python -c "import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], sys.argv[2])" "$OLD_RELEASE_URL" "$RUNNER_TEMP/old-release.zip"
+          python scripts/retirement_upgrade_test.py --old-zip "$RUNNER_TEMP/old-release.zip" --old-sha256 "$OLD_RELEASE_SHA256"
+      - name: Build and verify immutable assets
+        shell: bash
+        run: |
+          python scripts/build_retired_release.py --dist dist --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}"
+          python scripts/build_retired_release.py --dist "$RUNNER_TEMP/repro" --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}"
+          cmp dist/video-autopilot-kit-*.zip "$RUNNER_TEMP"/repro/video-autopilot-kit-*.zip
+          cmp dist/release-channel.json "$RUNNER_TEMP/repro/release-channel.json"
+          cd dist
+          sha256sum --check video-autopilot-kit-*.zip.sha256
+      - name: Publish GitHub release assets
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        with:
+          body: |
+            **Video Autopilot（VA）已在 2026-11-19 退休，不再更新。剪片請改用 [Editkin](https://github.com/Hao0321/Editkin/releases/latest)。當初用 install_or_upgrade.py 安裝的人，在 Kit 資料夾跑一次更新（--apply --install-skill）就會換成退休版；其他人請照 README 移除 video-autopilot skill。**
+            **Video Autopilot (VA) was retired on 2026-11-19 and is no longer updated. Use [Editkin](https://github.com/Hao0321/Editkin/releases/latest) instead. If you installed with install_or_upgrade.py, run one update (--apply --install-skill) in the kit folder to switch to the retirement version; otherwise remove the video-autopilot skill as the README explains.**
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/video-autopilot-kit-*.zip
+            dist/video-autopilot-kit-*.zip.sha256
+            dist/release-channel.json
